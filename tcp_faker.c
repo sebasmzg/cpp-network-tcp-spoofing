@@ -5,10 +5,10 @@
 #include <libnet.h>
 #include <arpa/inet.h>
 
-#define FAKE_SEQ_NUM    2442212359
-#define FAKE_ACK_NUM    3723818147
-#define DEFAULT_SRC_PORT 47716
-#define DEFAULT_DST_PORT 8000
+#define FAKE_SEQ_NUM    1918821292
+#define FAKE_ACK_NUM    852397297
+#define DEFAULT_SRC_PORT 45936
+#define DEFAULT_DST_PORT 8080
 
 /*
  * TCP Faker usando libnet 
