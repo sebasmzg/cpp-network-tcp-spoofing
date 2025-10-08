@@ -1,0 +1,6 @@
+{
+    "files.associations": {
+        "chap03.h": "c",
+        "tcp_faker": "c"
+    }
+}
