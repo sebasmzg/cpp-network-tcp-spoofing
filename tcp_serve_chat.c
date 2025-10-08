@@ -1,150 +1,141 @@
-// serverSebas_like_Luisa.c
+#include <sys/types.h>   // Libreria para definir tipos de datos
+#include <sys/socket.h>  // Funciones para manejar sockets (básico en programación de redes)
+#include <netinet/in.h>  // Define las estructuras para direcciones IPV4
+#include <arpa/inet.h>   // Da utilidades para convertir direcciones IP entre formatos (muestra IPs legibles)
+#include <netdb.h>       // Funciones como getnameinfo, que convierten direcciones IP en cadenas
+#include <unistd.h>      // Funciones POSIX: close(), read(), write(), fork()
+#include <errno.h>       // Muestra mensajes de error legibles
+
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
-#include <arpa/inet.h>
-#include <sys/select.h>
-#include <errno.h>
-#include <netdb.h>     // <-- necesario para NI_MAXHOST
 
-#ifndef NI_MAXHOST
-#define NI_MAXHOST 1025
-#endif
-
-#define MAX_CLIENTS 10
-#define BUFFER_SIZE 1024
-#define PORT 8080
+// Definiciones necesarias para Linux
+#define ISVALIDSOCKET(s) ((s) >= 0)
+#define CLOSESOCKET(s) close(s)
+#define SOCKET int
+#define GETSOCKETERRNO() (errno)
 
 int main() {
-    // Crear socket servidor
-    int server_socket = socket(AF_INET, SOCK_STREAM, 0); // ipv4, tcp
-    if (server_socket < 0) {
-        perror("socket() failed");
+    printf("Configuring local address...\n");
+    struct addrinfo hints;
+    memset(&hints, 0, sizeof(hints));
+    hints.ai_family = AF_INET;       /* IPv4 */
+    hints.ai_socktype = SOCK_STREAM; /* TCP */
+    hints.ai_flags = AI_PASSIVE;     /* for bind */
+
+    struct addrinfo *bind_address;
+    if (getaddrinfo(0, "8080", &hints, &bind_address)) {
+        fprintf(stderr, "getaddrinfo() failed. (%d)\n", GETSOCKETERRNO());
         return 1;
     }
 
-    // Permitir reutilizar dirección
-    int opt = 1;
-    setsockopt(server_socket, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
-
-    // Configurar dirección del servidor
-    struct sockaddr_in server_addr;
-    memset(&server_addr, 0, sizeof(server_addr));
-    server_addr.sin_family = AF_INET;
-    server_addr.sin_addr.s_addr = INADDR_ANY;
-    server_addr.sin_port = htons(PORT);
-
-    // Bind
-    printf("Binding to port %d...\n", PORT);
-    if (bind(server_socket, (struct sockaddr*)&server_addr, sizeof(server_addr)) < 0) {
-        perror("bind() failed");
-        close(server_socket);
+    printf("Creating socket...\n");
+    SOCKET socket_listen = socket(bind_address->ai_family,
+                                  bind_address->ai_socktype,
+                                  bind_address->ai_protocol);
+    if (!ISVALIDSOCKET(socket_listen)) {
+        fprintf(stderr, "socket() failed. (%d)\n", GETSOCKETERRNO());
         return 1;
     }
 
-    // Listen
+    // Opción para reutilizar el puerto inmediatamente
+    int option = 1;
+    setsockopt(socket_listen, SOL_SOCKET, SO_REUSEADDR, &option, sizeof(option));
+
+    printf("Binding...\n");
+    if (bind(socket_listen, bind_address->ai_addr, bind_address->ai_addrlen)) {
+        fprintf(stderr, "bind() failed. (%d)\n", GETSOCKETERRNO());
+        return 1;
+    }
+    freeaddrinfo(bind_address);
+
     printf("Listening...\n");
-    if (listen(server_socket, MAX_CLIENTS) < 0) {
-        perror("listen() failed");
-        close(server_socket);
+    if (listen(socket_listen, 10) < 0) {
+        fprintf(stderr, "listen() failed. (%d)\n", GETSOCKETERRNO());
         return 1;
     }
 
+    /* tabla para guardar la IP de cada descriptor de socket */
     char client_ip[FD_SETSIZE][NI_MAXHOST];
     for (int i = 0; i < FD_SETSIZE; ++i) client_ip[i][0] = '\0';
 
-    fd_set master_set;
-    FD_ZERO(&master_set);
-    FD_SET(server_socket, &master_set);
-    int max_socket = server_socket;
-    int client_count = 0;
+    fd_set master;
+    FD_ZERO(&master);
+    FD_SET(socket_listen, &master);
+    SOCKET max_socket = socket_listen;
 
     printf("Waiting for connections...\n");
 
     while (1) {
-        fd_set read_set = master_set;
-        struct timeval timeout;
-        timeout.tv_sec = 0;
-        timeout.tv_usec = 500000; // 500ms
-
-        if (select(max_socket + 1, &read_set, NULL, NULL, &timeout) < 0) {
-            perror("select() failed");
-            break;
+        fd_set reads = master;
+        if (select(max_socket + 1, &reads, 0, 0, 0) < 0) {
+            fprintf(stderr, "select() failed. (%d)\n", GETSOCKETERRNO());
+            return 1;
         }
 
-        for (int i = 0; i <= max_socket; ++i) {
-            if (!FD_ISSET(i, &read_set)) continue;
+        for (SOCKET i = 0; i <= max_socket; ++i) {
+            if (!FD_ISSET(i, &reads)) continue;
 
-            if (i == server_socket) {
-                // Nueva conexión
-                struct sockaddr_in client_addr;
-                socklen_t client_len = sizeof(client_addr);
-                int new_socket = accept(server_socket, (struct sockaddr*)&client_addr, &client_len);
-                if (new_socket < 0) {
-                    perror("accept() failed");
+            if (i == socket_listen) {
+                /* Nueva conexión entrante */
+                struct sockaddr_storage client_address;
+                socklen_t client_len = sizeof(client_address);
+                SOCKET socket_client = accept(socket_listen,
+                                              (struct sockaddr*)&client_address,
+                                              &client_len);
+                if (!ISVALIDSOCKET(socket_client)) {
+                    fprintf(stderr, "accept() failed. (%d)\n", GETSOCKETERRNO());
+                    return 1;
+                }
+
+                FD_SET(socket_client, &master);
+                if (socket_client > max_socket) max_socket = socket_client;
+
+                /* Guardar la IP en la tabla para poder usarla luego */
+                getnameinfo((struct sockaddr*)&client_address, client_len,
+                            client_ip[socket_client], sizeof(client_ip[socket_client]),
+                            0, 0, NI_NUMERICHOST);
+                printf("New connection from %s (socket %d)\n", client_ip[socket_client], socket_client);
+
+            } else {
+                /* Mensaje desde cliente existente */
+                char read[4096];
+                int bytes_received = recv(i, read, sizeof(read), 0);
+                if (bytes_received < 1) {
+                    /* cliente desconectó */
+                    printf("Connection closed by %s (fd %d)\n",
+                           client_ip[i][0] ? client_ip[i] : "(unknown)", i);
+                    FD_CLR(i, &master);
+                    CLOSESOCKET(i);
+                    client_ip[i][0] = '\0';
                     continue;
                 }
 
-                // Guardar IP usando fd como índice 
-                inet_ntop(AF_INET, &client_addr.sin_addr, client_ip[new_socket], NI_MAXHOST);
+                /* Mostrar mensaje en el servidor */
+                printf("Message from %s: %.*s\n",
+                client_ip[i][0] ? client_ip[i] : "?",bytes_received, read);
 
-                // Añadir al conjunto maestro y actualizar max_socket
-                FD_SET(new_socket, &master_set);
-                if (new_socket > max_socket) max_socket = new_socket;
-                client_count++;
-                printf("New connection from %s (socket %d). Total clients: %d\n",
-                       client_ip[new_socket], new_socket, client_count);
-            } else {
-                // Datos desde un cliente existente
-                char buffer[BUFFER_SIZE];
-                int bytes_received = recv(i, buffer, BUFFER_SIZE - 1, 0);
-                if (bytes_received <= 0) {
-                    // Cliente desconectado o error
-                    if (bytes_received == 0) {
-                        printf("Connection closed by %s (socket %d)\n",
-                               client_ip[i][0] ? client_ip[i] : "(unknown)", i);
-                    } else {
-                        printf("❌ Paquete rechazado o recv error de %s (socket %d)\n",
-                               client_ip[i][0] ? client_ip[i] : "(unknown)", i);
-                        printf("   Errno: %d (%s)\n", errno, strerror(errno));
-                    }
 
-                    // Limpiar
-                    FD_CLR(i, &master_set);
-                    close(i);
-                    client_ip[i][0] = '\0';
-                    client_count--;
+                /* Preparar mensaje que incluya la IP del emisor */
+                char message[4096 + NI_MAXHOST + 8];
+                int n = snprintf(message, sizeof(message), "[%s] %.*s",
+                                 client_ip[i][0] ? client_ip[i] : "?",
+                                 bytes_received, read);
+                if (n < 0) n = 0;
 
-                    // Si cerramos el socket que era max_socket, reajustar max_socket
-                    if (i == max_socket) {
-                        while (max_socket > 0 && !FD_ISSET(max_socket, &master_set)) {
-                            max_socket--;
-                        }
-                    }
-                } else {
-                    // Mensaje válido: reenviar a otros clientes
-                    buffer[bytes_received] = '\0';
-                    printf("Message from %s: %s", client_ip[i][0] ? client_ip[i] : "(unknown)", buffer);
-
-                    char forwarded_message[BUFFER_SIZE + 50];
-                    int n = snprintf(forwarded_message, sizeof(forwarded_message), "[%s]: %s",
-                                     client_ip[i][0] ? client_ip[i] : "(unknown)", buffer);
-                    if (n < 0) n = 0;
-
-                    for (int j = 0; j <= max_socket; ++j) {
-                        if (j == server_socket || j == i) continue;
-                        if (FD_ISSET(j, &master_set)) {
-                            send(j, forwarded_message, n, 0);
-                        }
+                /* Reenviar a todos los demás clientes */
+                for (SOCKET j = 0; j <= max_socket; ++j) {
+                    if (j == socket_listen || j == i) continue;
+                    if (FD_ISSET(j, &master)) {
+                        send(j, message, n, 0);
                     }
                 }
             }
-        } // for fds
-    } // while
+        } /* end for sockets */
+    } /* end while */
 
-    // cleanup
-    close(server_socket);
-    printf("Server closed.\n");
+    printf("Closing listening socket...\n");
+    CLOSESOCKET(socket_listen);
+    printf("Finished.\n");
     return 0;
 }
