@@ -3,11 +3,12 @@
 #include <string.h>
 #include <unistd.h>
 #include <libnet.h>
+#include <arpa/inet.h>
 
-#define FAKE_SEQ_NUM    1295486518
-#define FAKE_ACK_NUM    2134283679
-#define DEFAULT_SRC_PORT 37024
-#define DEFAULT_DST_PORT 8080
+#define FAKE_SEQ_NUM    2442212359
+#define FAKE_ACK_NUM    3723818147
+#define DEFAULT_SRC_PORT 47716
+#define DEFAULT_DST_PORT 8000
 
 /*
  * TCP Faker usando libnet 
@@ -47,16 +48,27 @@ int main(int argc, char *argv[]){
         return 1;
     }
 
-    // Convertir direcciones IP a formato binario
-    src_ip = libnet_name2addr4(l, src_ip_str, LIBNET_RESOLVE);
-    if (src_ip == (uint32_t)-1) {
-        fprintf(stderr, "error: IP origen inválida: %s\n", src_ip_str);
+    // // Convertir direcciones IP a formato binario
+    // src_ip = libnet_name2addr4(l, src_ip_str, LIBNET_RESOLVE);
+    // if (src_ip == (uint32_t)-1) {
+    //     fprintf(stderr, "error: IP origen inválida: %s\n", src_ip_str);
+    //     libnet_destroy(l);
+    //     return 1;
+    // }
+
+    // dst_ip = libnet_name2addr4(l, dst_ip_str, LIBNET_RESOLVE);
+    // if (dst_ip == (uint32_t)-1) {
+    //     fprintf(stderr, "Error: IP destino inválida: %s\n", dst_ip_str);
+    //     libnet_destroy(l);
+    //     return 1;
+    // }
+     if (inet_pton(AF_INET, src_ip_str, &src_ip) != 1) {
+        fprintf(stderr, "Error: IP origen inválida: %s\n", src_ip_str);
         libnet_destroy(l);
         return 1;
     }
 
-    dst_ip = libnet_name2addr4(l, dst_ip_str, LIBNET_RESOLVE);
-    if (dst_ip == (uint32_t)-1) {
+    if (inet_pton(AF_INET, dst_ip_str, &dst_ip) != 1) {
         fprintf(stderr, "Error: IP destino inválida: %s\n", dst_ip_str);
         libnet_destroy(l);
         return 1;
@@ -69,7 +81,7 @@ int main(int argc, char *argv[]){
         seq_num,                     // SEQ hardcodeado
         ack_num,                     // ACK hardcodeado
         TH_PUSH | TH_ACK,           // Flags TCP (PUSH + ACK)
-        65535,                       // Ventana TCP
+        32767,                       // Ventana TCP
         0,                           // Checksum (libnet lo calcula)
         0,                           // Puntero urgente
         LIBNET_TCP_H + payload_len,  // Longitud total TCP

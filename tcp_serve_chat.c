@@ -4,6 +4,7 @@
 #include <unistd.h>
 #include <arpa/inet.h>
 #include <sys/select.h>
+#include <errno.h>
 
 #define MAX_CLIENTS 10
 #define BUFFER_SIZE 1024
@@ -52,6 +53,8 @@ int main() {
     // Arrays para manejar clientes
     client_info clients[MAX_CLIENTS];
     fd_set master_set; 
+    
+    
     int max_socket = server_socket; 
     int client_count = 0;
 
@@ -70,7 +73,11 @@ int main() {
     while (1) {
         fd_set read_set = master_set; // select() modifica el conjunto que le pasas, marcando solo los descriptores que están listos. Por eso creamos una copia en cada iteración.
         
-        if (select(max_socket + 1, &read_set, NULL, NULL, NULL) < 0) {
+        struct timeval timeout;
+        timeout.tv_sec = 0;
+        timeout.tv_usec = 500000; // 500ms
+
+        if (select(max_socket + 1, &read_set, NULL, NULL, &timeout) < 0) {
             perror("select() failed");
             break;
         }
@@ -128,6 +135,9 @@ int main() {
                 // buffer[BUFFER_SIZE - 1] para el null terminator
 
                 if (bytes_received <= 0) {
+                    // mostrar paquetes rechazados
+                    printf("❌ Paquete rechazado o conexión cerrada de %s\n", clients[i].ip);
+                    printf("   Errno: %d (%s)\n", errno, strerror(errno));
                     // Cliente desconectado
                     printf("Client %s disconnected (socket %d)\n", 
                            clients[i].ip, clients[i].socket);
