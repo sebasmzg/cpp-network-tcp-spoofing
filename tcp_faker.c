@@ -5,8 +5,8 @@
 #include <libnet.h>
 #include <arpa/inet.h>
 
-#define FAKE_ACK_NUM    2818983664
-#define FAKE_SEQ_NUM    1433886042
+#define FAKE_ACK_NUM    1694608112
+#define FAKE_SEQ_NUM    2912073255
 
 /*
  * TCP Faker usando libnet 
@@ -23,12 +23,12 @@ int main(int argc, char *argv[]) {
 
     // parsear argumentos
     char* src_ip_str = "192.168.1.209"; // iP origen falsificada
-    char* dst_ip_str = "192.168.1.135"; // iP servidor real
+    char* dst_ip_str = "192.168.1.206"; // iP servidor real
     char* message = argv[1];
 
     // usar valores por defecto
-    int src_port = 50582; // puerto origen falsificado
-    int dst_port = 8000; // puerto del servidor
+    int src_port = 52136; // puerto origen falsificado
+    int dst_port = 8080; // puerto del servidor
     uint32_t seq_num = FAKE_SEQ_NUM;
     uint32_t ack_num = FAKE_ACK_NUM;
 

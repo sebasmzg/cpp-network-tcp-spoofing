@@ -1,19 +1,20 @@
-#include <sys/types.h>   // Libreria para definir tipos de datos
-#include <sys/socket.h>  // Funciones para manejar sockets (básico en programación de redes)
-#include <netinet/in.h>  // Define las estructuras para direcciones IPV4
-#include <arpa/inet.h>   // Da utilidades para convertir direcciones IP entre formatos (muestra IPs legibles)
-#include <netdb.h>       // Funciones como getnameinfo, que convierten direcciones IP en cadenas
-#include <unistd.h>      // Funciones POSIX: close(), read(), write(), fork()
-#include <errno.h>       // Muestra mensajes de error legibles
+#include <sys/types.h> 
+#include <sys/socket.h> 
+#include <netinet/in.h>  
+#include <arpa/inet.h>  
+#include <netdb.h>       
+#include <unistd.h>    
+#include <errno.h>       
 
 #include <stdio.h>
 #include <string.h>
 
-// Definiciones necesarias para Linux
 #define ISVALIDSOCKET(s) ((s) >= 0)
 #define CLOSESOCKET(s) close(s)
 #define SOCKET int
 #define GETSOCKETERRNO() (errno)
+
+#define PORT "8080"
 
 int main() {
     printf("Configuring local address...\n");
@@ -24,7 +25,7 @@ int main() {
     hints.ai_flags = AI_PASSIVE;     /* for bind */
 
     struct addrinfo *bind_address;
-    if (getaddrinfo(0, "8080", &hints, &bind_address)) {
+    if (getaddrinfo(0, PORT, &hints, &bind_address)) {
         fprintf(stderr, "getaddrinfo() failed. (%d)\n", GETSOCKETERRNO());
         return 1;
     }
